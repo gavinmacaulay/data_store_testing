@@ -1,6 +1,6 @@
 echosms
 fastapi[standard]
 jmespath
-orjson
+msgspec
 pydantic
 stream-zip

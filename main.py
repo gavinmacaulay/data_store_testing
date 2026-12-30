@@ -5,7 +5,7 @@ from fastapi.responses import Response, FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Annotated
 from pathlib import Path
-import orjson
+import msgspec
 import jmespath
 import copy
 from datetime import datetime as dt
@@ -51,8 +51,7 @@ if from_url:
 
 print('Loading datastore into memory')
 with open(datasets_dir/metadata_filename, 'rb') as f:
-    json_bytes = f.read()
-    all_datasets = orjson.loads(json_bytes)
+    all_datasets = msgspec.json.decode(f.read())
 
 
 ####################################################################################################
@@ -240,8 +239,7 @@ def specimen(sid):
     if ref_key in s:
         if isinstance(s[ref_key], str):
             with open(datasets_dir/s[ref_key], 'r') as f:
-                json_bytes = f.read()  # loads it all into memory
-                s['shapes'] = orjson.loads(json_bytes)
+                s['shapes'] = msgspec.json.decode(f.read())
             del s[ref_key]
 
     return s
