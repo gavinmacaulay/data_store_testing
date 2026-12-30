@@ -1,20 +1,22 @@
 """Proof of concept of echoSMs anatomical data store RESTful API using FastAPI."""
 
-from fastapi import FastAPI, Query, HTTPException, Path as fPath
-from fastapi.responses import Response, FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
-from typing import Annotated
-from pathlib import Path
-import msgspec
-import jmespath
 import copy
-from datetime import datetime as dt
-from stat import S_IFDIR, S_IFREG
-from stream_zip import ZIP_64, stream_zip
-from urllib.request import urlretrieve
-from zipfile import ZipFile
 import os
 import shutil
+from datetime import datetime as dt
+from pathlib import Path
+from stat import S_IFDIR, S_IFREG
+from typing import Annotated
+from urllib.request import urlretrieve
+from zipfile import ZipFile
+
+import jmespath
+import msgspec
+from fastapi import FastAPI, HTTPException, Query
+from fastapi import Path as fPath
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
+from stream_zip import ZIP_64, stream_zip
 
 # Note: when run in 'dev' mode, the auto reload feature can cause this code to be
 # run multiple times. Use the ---no-reload command line option to prevent this.
@@ -31,7 +33,7 @@ favicon_path = 'echoSMs_logo_auto_colour.svg'
 
 # If woring on a DigitalOcean droplet, set to download datastore from URL, else
 # expect the datastore data to be available in a local directory
-from_url = True if os.getenv('HOME') == '/workspace' else False
+from_url = os.getenv('HOME') == '/workspace'
 
 print('Deleting old local datastore data if present')
 shutil.rmtree(datasets_dir, ignore_errors=True)
@@ -73,7 +75,7 @@ app = FastAPI(title='The echoSMs web API',
 # Currently, the nested only does a string search and doesn't support arrays or numbers in nested
 # attributes.
 
-class SpecimenQuery_v2(BaseModel):  # noqa
+class SpecimenQuery_v2(BaseModel):
     species: str | None = Field(None, title='Species', description="The scientific species name")
     license: str | None = Field(
         None,
@@ -127,7 +129,7 @@ class SpecimenQuery_v2(BaseModel):  # noqa
          summary="Get specimen metadata with optional filtering. Does not return shape data.",
          response_description='A list of specimen metadata',
          tags=['v2'])
-async def get_specimens_v2(query: Annotated[SpecimenQuery_v2, Query()]):  # noqa
+async def get_specimens_v2(query: Annotated[SpecimenQuery_v2, Query()]):
         # Return all specimens if no query parameters are given
         if not query.model_fields_set:
             return remove_shape_data(all_datasets)
@@ -151,7 +153,7 @@ async def get_specimens_v2(query: Annotated[SpecimenQuery_v2, Query()]):  # noqa
                 case 'nested':
                     q.append(f"{query_style[1]}[?{attr_name} == '{value}']")
                 case _:  # A normal top level attribute
-                    if isinstance(value, int) or isinstance(value, float):
+                    if isinstance(value, (int, float)):
                         q.append(f"{attr_name} == `{value}`")
                     else:
                         q.append(f"{attr_name} == '{value}'")
@@ -169,7 +171,7 @@ settings_data = {
     'tags': ['v2']}
 @app.get("/v2/specimen/{uuid}/data", deprecated=True, **settings_data)
 @app.get("/v2/specimens/{uuid}/data", **settings_data)
-async def get_specimen_shape_v2(uuid: Annotated[str, fPath(description='The specimen UUID')]):  # noqa
+async def get_specimen_shape_v2(uuid: Annotated[str, fPath(description='The specimen UUID')]):
 
     s = specimen(uuid)
     if not s:
@@ -187,7 +189,7 @@ settings_image = {
     'responses': {200: {'content': {'image/png': {}}}}}
 @app.get("/v2/specimen/{uuid}/image", deprecated=True, **settings_image)
 @app.get("/v2/specimens/{uuid}/image", **settings_image)
-async def get_specimen_image_v2(uuid: Annotated[str, fPath(description='The specimen UUID')]):  # noqa
+async def get_specimen_image_v2(uuid: Annotated[str, fPath(description='The specimen UUID')]):
 
     image_file = Path(f'{datasets_dir/uuid}.png')
     if not image_file.is_file():
@@ -201,7 +203,7 @@ async def get_specimen_image_v2(uuid: Annotated[str, fPath(description='The spec
          summary='Get raw data with the given dataset_uuid (if any).',
          response_description='A zipped file containing raw data for the dataset (if any)',
          tags=['v2'])
-async def get_dataset(dataset_uuid: Annotated[str, fPath(description='The dataset UUID')]):  # noqa
+async def get_dataset(dataset_uuid: Annotated[str, fPath(description='The dataset UUID')]):
 
     if (datasets_dir/dataset_uuid).is_dir():
         # zip up the dataset and stream out
@@ -219,7 +221,7 @@ async def get_dataset(dataset_uuid: Annotated[str, fPath(description='The datase
 
 ####################################################################################################
 @app.get("/favicon.ico", include_in_schema=False)
-async def favicon():  # noqa
+async def favicon():
     return FileResponse(favicon_path, media_type="image/svg+xml")
 
 #============================================================================
@@ -236,11 +238,10 @@ def specimen(sid):
 
     # If the shape is not in all_datasets (because it is large), load it
     ref_key = 'large_shape_ref'
-    if ref_key in s:
-        if isinstance(s[ref_key], str):
-            with open(datasets_dir/s[ref_key], 'r') as f:
-                s['shapes'] = msgspec.json.decode(f.read())
-            del s[ref_key]
+    if ref_key in s and isinstance(s[ref_key], str):
+        with open(datasets_dir/s[ref_key], 'r') as f:
+            s['shapes'] = msgspec.json.decode(f.read())
+        del s[ref_key]
 
     return s
 
