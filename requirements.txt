@@ -1,6 +1,0 @@
-echosms
-fastapi[standard]
-jmespath
-msgspec
-pydantic
-stream-zip
